@@ -1,0 +1,12 @@
+.pio/
+.vscode/
+out/
+tools/flasher/node_modules/
+tools/flasher/package*.json
+tools/flasher/esptool.bundle.js
+tools/test/t
+tools/test/ts
+tools/preview/pv
+tools/preview/*.ppm
+firmware/
+DayPulse-Flasher.html

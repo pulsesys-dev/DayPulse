@@ -1,0 +1,78 @@
+# Builds DayPulse and publishes a GitHub release when a version tag is pushed (e.g. b1.3.0 or v1.0.0).
+# Boards check the latest release for DayPulse-app.bin and offer to install it over Wi-Fi.
+# The tag must match DP_VERSION in DayPulse/config.h. Releases are never marked "pre-release",
+# because GitHub's "latest release" (what the boards read) skips pre-releases.
+name: Build and release
+
+on:
+  push:
+    tags: ['b*', 'v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the firmware version
+        id: ver
+        run: |
+          V=$(grep -oP 'DP_VERSION "\K[^"]+' DayPulse/config.h)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$V" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match DP_VERSION $V in DayPulse/config.h"; exit 1
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+
+      - name: Build firmware
+        run: |
+          pip install -q platformio
+          pio run
+
+      - name: Make the full image (for USB flashing)
+        run: |
+          B=.pio/build/guition
+          BA=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
+          ET=$(find ~/.platformio/packages/tool-esptoolpy -name esptool.py | head -1)
+          mkdir -p out
+          ~/.platformio/penv/bin/python "$ET" --chip esp32s3 merge_bin -o out/DayPulse-full.bin \
+            --flash_mode dio --flash_freq 80m --flash_size 4MB \
+            0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$BA" 0x10000 $B/firmware.bin
+          cp $B/firmware.bin out/DayPulse-app.bin
+
+      - name: Build the browser flasher
+        working-directory: tools/flasher
+        run: |
+          npm init -y > /dev/null
+          npm i -s esptool-js@0.4.7 esbuild
+          npx esbuild entry.js --bundle --format=iife --minify --outfile=esptool.bundle.js
+          python build.py template.html esptool.bundle.js ../../out/DayPulse-full.bin ../../out/DayPulse-Flasher.html ${{ steps.ver.outputs.version }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DayPulse-${{ steps.ver.outputs.version }}
+          path: out/*
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: DayPulse ${{ steps.ver.outputs.version }}
+          files: out/*
+          prerelease: false
+          generate_release_notes: true

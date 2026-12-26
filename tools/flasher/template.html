@@ -1,0 +1,157 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DayPulse Flasher</title>
+<style>
+:root{--bg:#0b0e13;--card:#171c25;--line:#262d3a;--txt:#eceff4;--mut:#8893a3;--acc:#00c4aa;--err:#f05460}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:760px;margin:auto;padding:22px}h1{margin:0;font-size:28px}h1 span{color:var(--acc)}.sub{color:var(--mut);margin:2px 0 14px}
+section{background:var(--card);border-radius:14px;padding:16px 18px;margin:12px 0}h2{margin:0 0 10px;font-size:17px}h2 b{color:var(--acc);margin-right:6px}
+button{background:var(--acc);color:#04211c;border:0;border-radius:10px;padding:10px 16px;font:600 15px system-ui;cursor:pointer;margin:8px 8px 0 0}
+button.sec{background:var(--line);color:var(--txt)}button:disabled{opacity:.45;cursor:default}
+label{display:block;margin:10px 0 4px;color:var(--mut);font-size:13px}.chk{display:flex;gap:8px;align-items:center;color:var(--txt)}
+input,select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0f131a;color:var(--txt);font:inherit}input[type=checkbox]{width:auto}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.muted{color:var(--mut);font-size:13px}.ok{color:var(--acc)}.err{color:var(--err)}
+.prog{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:12px}.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+pre{background:#05070a;border-radius:10px;padding:10px;height:220px;overflow:auto;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;color:#aeb8c6;white-space:pre-wrap}
+#nets{margin-top:6px}#nets div{padding:6px 10px;border-radius:8px;cursor:pointer}#nets div:hover{background:var(--line)}
+</style></head><body><main>
+<h1>Day<span>Pulse</span> Flasher</h1>
+<div class="sub">Guition JC4827W543 (C or R) &middot; firmware __VERSION__ &middot; works in Chrome or Edge on Mac and PC, nothing to install</div>
+<div id="nosupport" class="err" hidden>This browser can't talk to USB devices. Open this file in Chrome or Edge.</div>
+
+<section><h2><b>1</b>Connect</h2>
+<div class="muted">Plug the screen in with a USB data cable, click Connect and pick its port (usually "USB Serial" or "CH340").</div>
+<button id="bConn" onclick="connect()">Connect</button><button id="bDisc" class="sec" onclick="disconnect()" disabled>Disconnect</button>
+<div id="connMsg" class="muted"></div></section>
+
+<section><h2><b>2</b>Install</h2>
+<div class="muted">Skip this if DayPulse is already on the screen and you only want to change settings.</div>
+<label class="chk"><input type="checkbox" id="erase">Erase everything first (clears saved Wi-Fi and settings)</label>
+<button id="bFlash" onclick="flash()" disabled>Install DayPulse __VERSION__</button>
+<div class="prog"><i id="bar"></i></div><div id="flashMsg" class="muted"></div></section>
+
+<section><h2><b>3</b>Set up</h2>
+<div class="row"><div><label>Wi-Fi name (2.4 GHz)</label><input id="ssid" autocomplete="off"></div><div><label>Wi-Fi password</label><input id="pass" type="password"></div></div>
+<button class="sec" id="bScan" onclick="scan()" disabled>Find networks</button><div id="nets"></div>
+<label>Bin days</label><select id="binSrc"><option value="0">City of Gold Coast (automatic)</option><option value="1">Manual (set it later on the settings page)</option></select>
+<label>Street address (for Gold Coast)</label><input id="addr" placeholder="e.g. 50 Millaroo Dr Helensvale">
+<div class="row"><div><label>Screen</label><select id="rotation"><option value="0">Landscape</option><option value="1">Portrait</option><option value="2">Landscape (flipped)</option><option value="3">Portrait (flipped)</option></select></div>
+<div><label>Show holiday area</label><input id="showRegion" value="Gold Coast"></div></div>
+<label>Bin messages</label><select id="style"><option value="0">Classic (no jokes)</option><option value="1" selected>Funny</option><option value="2">Vulgar (swears at you)</option></select>
+<label class="chk"><input type="checkbox" id="hasGreen" checked>I have a green bin</label>
+<button id="bSend" onclick="sendSetup()" disabled>Send to DayPulse</button><div id="setupMsg" class="muted"></div></section>
+
+<section><h2><b>4</b>Tools</h2>
+<button class="sec" id="bCal" onclick="cmd('DPCAL')" disabled>Recalibrate touch (R screens)</button>
+<button class="sec" id="bSync" onclick="cmd('DPSYNC')" disabled>Sync now</button>
+<button class="sec" id="bInfo" onclick="cmd('DPGET')" disabled>Show status</button>
+<button class="sec" id="bBoot" onclick="cmd('DPREBOOT')" disabled>Restart</button>
+<label>Device log</label><pre id="log"></pre></section>
+<div class="muted" style="text-align:center">DayPulse by Pulse Systems. Settings can be changed any time at http://daypulse.local</div>
+</main>
+<script>/*ESPTOOL*/</script>
+<script>
+const FW_B64="__FW_B64__";
+const $=id=>document.getElementById(id);
+if(!("serial" in navigator))$("nosupport").hidden=false;
+let port=null,reader=null,readLoop=null,rx=[],lineBuf="",waiters=[];
+const logEl=$("log");
+function log(t){logEl.textContent+=t;if(logEl.textContent.length>60000)logEl.textContent=logEl.textContent.slice(-40000);logEl.scrollTop=1e9}
+function setBtns(on){for(const b of["bFlash","bScan","bSend","bCal","bSync","bInfo","bBoot","bDisc"])$(b).disabled=!on;$("bConn").disabled=on}
+async function openSerial(){
+  await port.open({baudRate:115200});
+  try{await port.setSignals({dataTerminalReady:false,requestToSend:false})}catch(e){}
+  reader=port.readable.getReader();
+  readLoop=(async()=>{try{for(;;){const{value,done}=await reader.read();if(done)break;onBytes(value)}}catch(e){}})();
+}
+async function closeSerial(){
+  if(reader){try{await reader.cancel()}catch(e){}try{reader.releaseLock()}catch(e){}reader=null}
+  if(readLoop){await readLoop;readLoop=null}
+  try{await port.close()}catch(e){}
+}
+// ---- incoming: Improv frames + text lines
+function onBytes(v){
+  for(const b of v){
+    rx.push(b);
+    const P=[73,77,80,82,79,86];
+    if(rx.length<=6&&rx.every((x,i)=>x==P[i]))continue;
+    if(rx.length>=9&&P.every((x,i)=>rx[i]==x)){if(rx.length>=9+rx[8]+1){onImprov(rx.slice());rx=[]}continue}
+    // text
+    for(const c of rx){const ch=String.fromCharCode(c);if(ch=="\n"){onLine(lineBuf.replace(/\r$/,""));lineBuf=""}else lineBuf+=ch}
+    rx=[];
+  }
+}
+function onLine(l){log(l+"\n");for(const w of waiters.slice())if(w.test({line:l})){waiters.splice(waiters.indexOf(w),1);w.res({line:l})}}
+function onImprov(f){const type=f[7],d=f.slice(9,9+f[8]);const ev={improv:type,data:d};
+  if(type==1)log(`[improv] state ${d[0]}\n`);if(type==2)log(`[improv] error ${d[0]}\n`);
+  for(const w of waiters.slice())if(w.test(ev)){waiters.splice(waiters.indexOf(w),1);w.res(ev)}}
+function waitFor(test,ms){return new Promise((res,rej)=>{const w={test,res};waiters.push(w);setTimeout(()=>{const i=waiters.indexOf(w);if(i>=0){waiters.splice(i,1);rej(new Error("timeout"))}},ms)})}
+async function write(bytes){const w=port.writable.getWriter();await w.write(bytes);w.releaseLock()}
+const enc=new TextEncoder();
+async function cmd(c){await write(enc.encode(c+"\n"))}
+function improvPacket(cmd,data){const body=[cmd,data.length,...data];const p=[73,77,80,82,79,86,1,3,body.length,...body];let s=0;for(const x of p)s=(s+x)&255;p.push(s);return new Uint8Array(p)}
+function strs(d){const o=[];let i=2;while(i<d.length){const l=d[i++];o.push(new TextDecoder().decode(new Uint8Array(d.slice(i,i+l))));i+=l}return o}
+
+async function connect(){
+  try{port=await navigator.serial.requestPort()}catch(e){return}
+  try{await openSerial()}catch(e){$("connMsg").innerHTML=`<span class="err">Couldn't open the port: ${e.message}. Close any other app using it (Arduino IDE, another tab).</span>`;return}
+  setBtns(true);$("connMsg").textContent="Connected. Checking what's on the board...";
+  try{const r=await (async()=>{await cmd("DPGET");return waitFor(e=>e.line&&e.line.startsWith("DPSTATE "),2500)})();
+    const s=JSON.parse(r.line.slice(8));$("connMsg").innerHTML=`<span class="ok">DayPulse ${s.ver} is running</span> (${s.touch} touch${s.wifi?", on Wi-Fi "+s.ssid+" at "+s.ip:""}).`;
+    if(s.s){$("addr").value=s.s.addr||"";$("rotation").value=s.s.rotation;$("showRegion").value=s.s.showRegion||"";$("hasGreen").checked=!!s.s.hasGreen;$("binSrc").value=s.s.binSrc;$("style").value=s.s.style??1}
+    if(s.ssid)$("ssid").value=s.ssid;
+  }catch(e){$("connMsg").innerHTML="Connected. DayPulse isn't running on this board yet: install it in step 2."}
+}
+async function disconnect(){await closeSerial();port=null;setBtns(false);$("connMsg").textContent="Disconnected."}
+
+function b64bin(b){return atob(b)}
+async function flash(){
+  setBtns(false);$("bConn").disabled=true;$("flashMsg").textContent="Starting...";$("bar").style.width="0";
+  await closeSerial();
+  const term={clean(){},writeLine(t){log(t+"\n")},write(t){log(t)}};
+  let transport;
+  try{
+    transport=new Transport(port,true);
+    const loader=new ESPLoader({transport,baudrate:921600,terminal:term,romBaudrate:115200});
+    $("flashMsg").textContent="Talking to the chip... (if this hangs: hold BOOT, tap RST, release BOOT, try again)";
+    const chip=await loader.main();
+    if(!/ESP32-S3/i.test(chip))throw new Error("This board's chip is "+chip+", not an ESP32-S3. DayPulse is for the Guition JC4827W543.");
+    if($("erase").checked){$("flashMsg").textContent="Erasing...";await loader.eraseFlash()}
+    $("flashMsg").textContent="Writing firmware...";
+    await loader.writeFlash({fileArray:[{data:b64bin(FW_B64),address:0}],flashSize:"keep",flashMode:"keep",flashFreq:"keep",eraseAll:false,compress:true,
+      reportProgress:(i,w,t)=>{$("bar").style.width=(w/t*100).toFixed(1)+"%"}});
+    await loader.hardReset();
+    await transport.disconnect();
+    $("bar").style.width="100%";
+    $("flashMsg").innerHTML='<span class="ok">Installed.</span> DayPulse is starting. Now do step 3.';
+  }catch(e){$("flashMsg").innerHTML=`<span class="err">${e.message||e}</span>`;try{await transport.disconnect()}catch(_){}}
+  try{await new Promise(r=>setTimeout(r,1500));await openSerial();setBtns(true)}catch(e){$("connMsg").innerHTML='<span class="err">Reconnect the board (click Connect again).</span>';port=null;setBtns(false)}
+}
+
+async function scan(){
+  $("nets").innerHTML='<div class="muted">Scanning (about 5 seconds)...</div>';
+  const found=[];
+  const done=new Promise(async res=>{
+    const pump=async()=>{try{const e=await waitFor(e=>e.improv==4&&e.data[0]==4,12000);const s=strs(e.data);if(!s.length){res();return}found.push(s);pump()}catch(_){res()}};pump()});
+  await write(improvPacket(4,[]));await done;
+  const seen=new Set();
+  $("nets").innerHTML=found.filter(s=>s[0]&&!seen.has(s[0])&&seen.add(s[0])).sort((a,b)=>b[1]-a[1]).map(s=>`<div data-s="${s[0].replace(/"/g,"&quot;")}" onclick="$('ssid').value=this.dataset.s;$('pass').focus()">${s[0].replace(/</g,"&lt;")} <span class="muted">${s[1]} dBm</span></div>`).join("")||'<div class="muted">No networks found</div>';
+}
+
+async function sendSetup(){
+  const m=$("setupMsg");
+  const s={binSrc:+$("binSrc").value,addr:$("addr").value.trim(),rotation:+$("rotation").value,showRegion:$("showRegion").value.trim(),hasGreen:$("hasGreen").checked,style:+$("style").value};
+  try{
+    m.textContent="Sending settings...";
+    await cmd("DPSET "+JSON.stringify(s));await waitFor(e=>e.line&&(e.line=="DPOK"||e.line.startsWith("DPERR")),4000);
+    const ssid=$("ssid").value.trim();
+    if(!ssid){m.innerHTML='<span class="ok">Settings saved.</span> (No Wi-Fi sent.)';return}
+    m.textContent="Connecting DayPulse to "+ssid+"... (up to 20 seconds)";
+    const se=enc.encode(ssid),pe=enc.encode($("pass").value);
+    await write(improvPacket(1,[se.length,...se,pe.length,...pe]));
+    const r=await waitFor(e=>(e.improv==4&&e.data[0]==1)||e.improv==2&&e.data[0]!=0,30000);
+    if(r.improv==2){m.innerHTML=`<span class="err">Couldn't join ${ssid}. Check the password and that it's a 2.4 GHz network.</span>`;return}
+    const url=strs(r.data)[0]||"";
+    m.innerHTML=`<span class="ok">Done!</span> DayPulse is online. Settings page: <a style="color:var(--acc)" href="${url}" target="_blank">${url}</a> or http://daypulse.local`;
+  }catch(e){m.innerHTML=`<span class="err">No answer from DayPulse (${e.message}). Is it installed and running?</span>`}
+}
+</script></body></html>
