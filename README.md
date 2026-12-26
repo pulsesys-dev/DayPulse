@@ -62,7 +62,7 @@ DayPulse checks this repo's latest release at start-up and once a day. When a ne
 git tag b1.3.1 && git push origin b1.3.1
 ```
 
-GitHub Actions builds the firmware and publishes a release with `DayPulse-app.bin` (what the boards download), `DayPulse-full.bin` and `DayPulse-Flasher.html`. Releases mustn't be marked *pre-release*, because the boards only see the latest full release.
+Or, on github.com: **Releases > Draft a new release**, type the new tag (e.g. `b1.3.1`), target `main`, and **Publish**. Either way, GitHub Actions builds the firmware and publishes a release with `DayPulse-app.bin` (what the boards download), `DayPulse-full.bin` and `DayPulse-Flasher.html`. Releases mustn't be marked *pre-release*, because the boards only see the latest full release.
 
 ## Installing (no software needed)
 

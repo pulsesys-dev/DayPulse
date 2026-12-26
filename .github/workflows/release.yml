@@ -1,4 +1,5 @@
-# Builds DayPulse and publishes a GitHub release when a version tag is pushed (e.g. b1.3.0 or v1.0.0).
+# Builds DayPulse and publishes a GitHub release when a version tag is pushed (e.g. b1.3.0 or v1.0.0),
+# or attaches the files when a release is published on github.com.
 # Boards check the latest release for DayPulse-app.bin and offer to install it over Wi-Fi.
 # The tag must match DP_VERSION in DayPulse/config.h. Releases are never marked "pre-release",
 # because GitHub's "latest release" (what the boards read) skips pre-releases.
@@ -7,6 +8,8 @@ name: Build and release
 on:
   push:
     tags: ['b*', 'v*']
+  release:
+    types: [published]   # publishing a release on github.com also builds and attaches the files
   workflow_dispatch:
 
 permissions:
