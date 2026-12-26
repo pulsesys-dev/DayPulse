@@ -606,8 +606,8 @@ static void drawDevice(Gfx &g, const Data &d, const Settings &s, const UiStatus 
 }
 
 // ---------- on-screen settings ----------
-enum { SI_STYLE, SI_ROT, SI_BRIGHT, SI_NIGHT, SI_CLOCK, SI_TUNE, SI_VOLUME, SI_GREEN, SI_BINNIGHT, SI_BRINGIN, SI_UPDATE, SI_SYNC, SI_TOUCH, SI_REBOOT, SI_N };
-static const char *SI_LABEL[SI_N] = {"Messages", "Screen", "Brightness", "Night dim", "Clock", "Timer tune", "Volume", "Green bin",
+enum { SI_STYLE, SI_ROT, SI_BRIGHT, SI_NIGHT, SI_CLOCK, SI_HOME, SI_TUNE, SI_VOLUME, SI_GREEN, SI_BINNIGHT, SI_BRINGIN, SI_UPDATE, SI_SYNC, SI_TOUCH, SI_REBOOT, SI_N };
+static const char *SI_LABEL[SI_N] = {"Messages", "Screen", "Brightness", "Night dim", "Clock", "Back to clock", "Timer tune", "Volume", "Green bin",
                                      "Bin night from", "Bring-in reminder", "Firmware", "Sync now", "Touch", "Restart"};
 static const char *TUNE_NAMES[] = {"Chime", "Westminster", "Ode to Joy", "Arcade", "Beeps"};
 #define N_TUNES 5
@@ -620,6 +620,11 @@ static void siValue(int i, const Settings &s, const UiStatus &st, char *o, int n
     case SI_BRIGHT: snprintf(o, n, "%d%%", s.bright); break;
     case SI_NIGHT: if (s.nightBright) snprintf(o, n, "%d%%", s.nightBright); else snprintf(o, n, "Screen off"); break;
     case SI_CLOCK: snprintf(o, n, "%s", s.clock24 ? "24-hour" : "12-hour"); break;
+    case SI_HOME:
+      if (!s.homeAfter) snprintf(o, n, "Never");
+      else if (s.homeAfter < 60) snprintf(o, n, "%d s", s.homeAfter);
+      else snprintf(o, n, "%d min", s.homeAfter / 60);
+      break;
     case SI_TUNE: snprintf(o, n, "%s", TUNE_NAMES[s.tune % N_TUNES]); break;
     case SI_VOLUME: if (s.volume) snprintf(o, n, "%d%%", s.volume); else snprintf(o, n, "Off"); break;
     case SI_GREEN: snprintf(o, n, "%s", s.hasGreen ? "Yes" : "No"); break;
@@ -640,8 +645,8 @@ static void siValue(int i, const Settings &s, const UiStatus &st, char *o, int n
 }
 struct SetLayout { int cols, rowH, top, colW; };
 static SetLayout setLayout(int W, int H) {
-  if (H > W) return {1, 30, 36, W - 20};
-  return {2, 32, 35, (W - 28) / 2};
+  if (H > W) return {1, 28, 36, W - 20};
+  return {2, 28, 34, (W - 28) / 2};
 }
 static R siRect(const SetLayout &L, int i) {
   int perCol = (SI_N + L.cols - 1) / L.cols;
@@ -670,6 +675,11 @@ static int settingTap(int i, TouchEv ev, Settings &s, const UiStatus &st, Ui &ui
     case SI_BRIGHT: s.bright = s.bright >= 100 ? 20 : (s.bright / 20 + 1) * 20; break;
     case SI_NIGHT: { static const uint8_t v[] = {0, 5, 15, 30, 50}; int k = 0; while (k < 5 && v[k] != s.nightBright) k++; s.nightBright = v[(k + 1) % 5]; break; }
     case SI_CLOCK: s.clock24 = !s.clock24; break;
+    case SI_HOME: {
+      static const uint16_t v[] = {0, 15, 30, 60, 120, 300};
+      int k = 0; while (k < 6 && v[k] != s.homeAfter) k++;
+      s.homeAfter = v[(k + 1) % 6]; break;
+    }
     case SI_TUNE: s.tune = (s.tune + 1) % N_TUNES; ui.showToast(TUNE_NAMES[s.tune], 1500); return UA_PREVIEW;
     case SI_VOLUME: s.volume = s.volume >= 100 ? 0 : (s.volume / 25 + 1) * 25; if (!s.volume) break; ui.showToast("Volume", 800); return UA_PREVIEW;
     case SI_GREEN: s.hasGreen = !s.hasGreen; break;

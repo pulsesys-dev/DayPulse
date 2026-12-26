@@ -2,7 +2,7 @@
 // One firmware runs on both: the touch controller is detected at start-up.
 #pragma once
 
-#define DP_VERSION "b1.3.0"
+#define DP_VERSION "b1.3.1"
 
 // 4.3" NV3041A panel, 480x272, quad SPI
 #define LCD_CS 45

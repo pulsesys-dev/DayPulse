@@ -45,7 +45,7 @@ struct Settings {
   uint8_t bright = 80;             // %
   uint8_t nightBright = 15;        // %
   uint8_t nightFrom = 22, nightTo = 6;
-  uint8_t homeAfter = 60;          // seconds to return to home page (0 = never)
+  uint16_t homeAfter = 60;         // seconds before going back to the clock (0 = never)
   bool invert = false;
   bool touchMirrorX = false, touchMirrorY = false;
   bool clock24 = false;

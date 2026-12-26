@@ -80,7 +80,7 @@ details summary{cursor:pointer;color:var(--mut);margin-top:10px}ul.l{margin:6px 
 <div><label>Night brightness <span id="nightBrightV"></span></label><input id="nightBright" type="range" min="0" max="100"></div></div>
 <div class="row3"><div><label>Night from (hour)</label><input id="nightFrom" type="number" min="0" max="23"></div>
 <div><label>Night until (hour)</label><input id="nightTo" type="number" min="0" max="23"></div>
-<div><label>Back to home after (s, 0 = never)</label><input id="homeAfter" type="number" min="0" max="255"></div></div>
+<div><label>Back to the clock after (seconds, 0 = never)</label><input id="homeAfter" type="number" min="0" max="3600"></div></div>
 <label class="chk"><input type="checkbox" id="clock24">24-hour clock</label>
 <label class="chk"><input type="checkbox" id="invert">Invert colours (if black shows as white)</label>
 <label class="chk"><input type="checkbox" id="mirX">Flip touch left/right</label>
