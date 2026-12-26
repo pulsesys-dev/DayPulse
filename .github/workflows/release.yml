@@ -15,6 +15,10 @@ on:
 permissions:
   contents: write
 
+# a release made on github.com also creates its tag, which can start a second run: do one at a time
+concurrency:
+  group: release-${{ github.ref }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -79,3 +83,4 @@ jobs:
           files: out/*
           prerelease: false
           generate_release_notes: true
+          overwrite_files: true
